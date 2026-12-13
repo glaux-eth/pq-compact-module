@@ -1,0 +1,32 @@
+{
+  "generation": "python3 scripts/gen_falcon_vectors.py",
+  "glauxGeneration": "python3 scripts/gen_glaux_vectors.py",
+  "parameters": {
+    "n": 512,
+    "q": 12289,
+    "psi": 49,
+    "betaSquared": 34034726,
+    "publicKeyOrder": "psi^(2*rev9(i)+1), standard residues, uint16 BE"
+  },
+  "falconSource": {
+    "archive": "Falcon-impl-20211101.zip",
+    "sha256": "d9f982bd825b9903b57b686d6d26018dac173a1dff09f224cc39302f9d85a595",
+    "url": "https://falcon-sign.info/Falcon-impl-20211101.zip",
+    "mirror": "https://github.com/lazer-crypto/lazer/blob/b958e247a2fdb9593b3c25c9603c6c5305c19420/third_party/Falcon-impl-20211101.zip",
+    "gitBlob": "3706a7d67dcbeb26e05df5754d2e778e03d57d6e",
+    "floatingPoint": "FALCON_FPEMU=1"
+  },
+  "suite1": "Public seeded KATs generated and verified with the unmodified official Round-3 C reference, FALCON_SIG_PADDED. Message is the 32-byte digest.",
+  "suite2": "Glaux Keccak-256(nonce40 || digest32 || uint32BE(i)), i starts at zero. Python hash-to-point, original C sign_dyn sampler.",
+  "upstreamComparison": {
+    "commit": "16df086603d3eba46ca2136a52cafec2b4f99c09",
+    "source": "https://github.com/ZKNoxHQ/ETHFALCON/blob/16df086603d3eba46ca2136a52cafec2b4f99c09/pythonref/keccak_prng.py",
+    "transcript": "Keccak-256(Keccak-256(salt || message) || uint64BE(i)). Incompatible with Glaux suite 2."
+  },
+  "boundaries": "Signed suite-1 rows exercise 8 and 9 permutations. The tenth SHAKE block and synthetic 101-rejection stream are separate component vectors; no 10-block signature KAT is claimed.",
+  "sha256": {
+    "round3_padded_kats.json": "3bddbac1e3fa75fe07647b21649fd2bb93805c4c664c91671b37ae874009ec89",
+    "keccak_prng_kats.json": "8edaaa5a04fff956f2073d4dd7cf19491442168d23b53627c917016491509fcf",
+    "boundary_vectors.json": "f0c98542c8b6bca44e0bf2d280e60f9e406daaa36ae9e34f23d3712efe1ec5e3"
+  }
+}
