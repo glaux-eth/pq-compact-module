@@ -1,0 +1,230 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  standalone:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out pq-compact-module
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
+        with:
+          version: v1.7.1
+          cache: false
+
+      - name: Install pinned solc 0.8.28
+        run: |
+          compiler_dir=$(mktemp -d)
+          trap 'rm -f -- "$compiler_dir/solc-0.8.28"; rmdir "$compiler_dir"' EXIT
+          curl --fail --silent --show-error --location --retry 3 \
+            --connect-timeout 15 --max-time 120 --proto '=https' --proto-redir '=https' \
+            https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.28+commit.7893614a \
+            -o "$compiler_dir/solc-0.8.28"
+          (
+            cd "$compiler_dir"
+            sha256sum --check <<'SHA256'
+          9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  solc-0.8.28
+          SHA256
+          )
+          install -D -m 0755 "$compiler_dir/solc-0.8.28" "$HOME/.svm/0.8.28/solc-0.8.28"
+
+      - name: Check repo-wide local path hygiene
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          needles = [re.compile(r"/Use" + r"rs/"), re.compile(r"/ho" + r"me/")]
+          roots = ["src", "test", "scripts", "foundry.toml", "foundry.osaka.toml", "README.md", "SECURITY.md", "THIRD_PARTY_NOTICES.md", ".github"]
+          hits = []
+          for r in roots:
+              p = pathlib.Path(r)
+              files = [p] if p.is_file() else [f for f in p.rglob("*") if f.is_file() and f.suffix != ".zip"]
+              for f in files:
+                  if f.as_posix() == "test/NoLocalPaths.t.sol":
+                      continue
+                  text = f.read_text(errors="replace")
+                  for pat in needles:
+                      if pat.search(text):
+                          hits.append(f.as_posix())
+          if hits:
+              sys.exit("Local paths found: " + ", ".join(sorted(set(hits))))
+          print("Hygiene check passed.")
+          PY
+
+      - name: Check Solidity formatting
+        run: forge fmt --check
+
+      - name: Build and test standalone suites (Prague)
+        run: |
+          forge build --offline
+          forge test --offline --no-match-contract 'Glaux|Singleton|GasReport'
+
+      - name: Build and test standalone suites (Osaka)
+        env:
+          FOUNDRY_CONFIG: foundry.osaka.toml
+        run: |
+          forge build --offline
+          forge test --offline --no-match-contract 'Glaux|Singleton|GasReport'
+
+  integration-v060:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out pq-compact-module
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: module
+          persist-credentials: false
+          submodules: false
+
+      - name: Check out frozen glaux v0.6.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: glaux-eth/glaux
+          ref: d7dfcb46e8925e3e220fa3ee99cf4bb94376c748
+          path: glaux
+          persist-credentials: false
+          submodules: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
+        with:
+          version: v1.7.1
+          cache: false
+
+      - name: Install pinned solc 0.8.21 and 0.8.28
+        run: |
+          compiler_dir=$(mktemp -d)
+          trap 'rm -f -- "$compiler_dir/solc-0.8.21" "$compiler_dir/solc-0.8.28"; rmdir "$compiler_dir"' EXIT
+          for build in 0.8.21+commit.d9974bed 0.8.28+commit.7893614a; do
+            version=${build%%+*}
+            curl --fail --silent --show-error --location --retry 3 \
+              --connect-timeout 15 --max-time 120 --proto '=https' --proto-redir '=https' \
+              "https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v$build" \
+              -o "$compiler_dir/solc-$version"
+          done
+          (
+            cd "$compiler_dir"
+            sha256sum --check <<'SHA256'
+          f2857a898be15c69e8de5598dcd3f3e169e94964a0ce9a0bbb1b111f145a81df  solc-0.8.21
+          9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  solc-0.8.28
+          SHA256
+          )
+          for version in 0.8.21 0.8.28; do
+            install -D -m 0755 "$compiler_dir/solc-$version" "$HOME/.svm/$version/solc-$version"
+          done
+
+      - name: Fetch pinned account-abstraction and build glaux v0.6.0 core artifacts
+        run: |
+          cd glaux
+          dependency_path=lib/account-abstraction
+          dependency_commit=7af70c8993a6f42973f520ae0752386a5032abe7
+          dependency_tree=a7587c3d8bf7b9c5564e3c8aea2b04e289d05184
+          staging_dir=$(mktemp -d lib/.account-abstraction.XXXXXX)
+          trap 'rm -rf -- "$staging_dir"' EXIT
+          git init -q "$staging_dir"
+          git -C "$staging_dir" -c fetch.fsckObjects=true fetch --depth 1 --no-tags --no-recurse-submodules \
+            https://github.com/eth-infinitism/account-abstraction.git "$dependency_commit"
+          test "$(git -C "$staging_dir" rev-parse --verify "${dependency_commit}^{tree}")" = "$dependency_tree"
+          git -C "$staging_dir" checkout --detach --no-recurse-submodules "$dependency_commit"
+          mv "$staging_dir" "$dependency_path"
+          forge build --offline --force
+
+      - name: Populate glaux-core-out and test CompactModuleV2 (Prague & Osaka)
+        run: |
+          mkdir -p module/glaux-core-out/v060
+          for name in EntryPoint P256Verifier GlauxSlhVerifier; do
+            cp -R "glaux/out/${name}.sol" module/glaux-core-out/
+          done
+          for name in GlauxAccount GlauxChecks GlauxCold GlauxEntry; do
+            cp -R "glaux/out/${name}.sol" module/glaux-core-out/v060/
+          done
+          cd module
+          forge test --offline --match-path test/CompactModuleV2.t.sol
+          FOUNDRY_CONFIG=foundry.osaka.toml forge test --offline --match-path test/CompactModuleV2.t.sol
+
+  integration-v050:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out pq-compact-module
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: module
+          persist-credentials: false
+          submodules: false
+
+      - name: Check out glaux v0.5.0 reference
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: glaux-eth/glaux
+          ref: 75195e5d1206825ea2fb2f2e762e8008e65791df
+          path: glaux
+          persist-credentials: false
+          submodules: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
+        with:
+          version: v1.7.1
+          cache: false
+
+      - name: Install pinned solc 0.8.21 and 0.8.28
+        run: |
+          compiler_dir=$(mktemp -d)
+          trap 'rm -f -- "$compiler_dir/solc-0.8.21" "$compiler_dir/solc-0.8.28"; rmdir "$compiler_dir"' EXIT
+          for build in 0.8.21+commit.d9974bed 0.8.28+commit.7893614a; do
+            version=${build%%+*}
+            curl --fail --silent --show-error --location --retry 3 \
+              --connect-timeout 15 --max-time 120 --proto '=https' --proto-redir '=https' \
+              "https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v$build" \
+              -o "$compiler_dir/solc-$version"
+          done
+          (
+            cd "$compiler_dir"
+            sha256sum --check <<'SHA256'
+          f2857a898be15c69e8de5598dcd3f3e169e94964a0ce9a0bbb1b111f145a81df  solc-0.8.21
+          9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  solc-0.8.28
+          SHA256
+          )
+          for version in 0.8.21 0.8.28; do
+            install -D -m 0755 "$compiler_dir/solc-$version" "$HOME/.svm/$version/solc-$version"
+          done
+
+      - name: Fetch pinned account-abstraction and build glaux v0.5.0 artifacts
+        run: |
+          cd glaux
+          dependency_path=lib/account-abstraction
+          dependency_commit=7af70c8993a6f42973f520ae0752386a5032abe7
+          dependency_tree=a7587c3d8bf7b9c5564e3c8aea2b04e289d05184
+          staging_dir=$(mktemp -d lib/.account-abstraction.XXXXXX)
+          trap 'rm -rf -- "$staging_dir"' EXIT
+          git init -q "$staging_dir"
+          git -C "$staging_dir" -c fetch.fsckObjects=true fetch --depth 1 --no-tags --no-recurse-submodules \
+            https://github.com/eth-infinitism/account-abstraction.git "$dependency_commit"
+          test "$(git -C "$staging_dir" rev-parse --verify "${dependency_commit}^{tree}")" = "$dependency_tree"
+          git -C "$staging_dir" checkout --detach --no-recurse-submodules "$dependency_commit"
+          mv "$staging_dir" "$dependency_path"
+          forge build --offline --force
+
+      - name: Populate glaux-core-out and test v0.5.0 legacy comparison suites (Prague & Osaka)
+        run: |
+          mkdir -p module/glaux-core-out
+          for name in P256Verifier GlauxSlhVerifier GlauxAccount GlauxChecks GlauxCold; do
+            cp -R "glaux/out/${name}.sol" module/glaux-core-out/
+          done
+          cd module
+          forge test --offline --match-contract 'GlauxV050IntegrationTest|GlauxTest|GasReportTest'
+          FOUNDRY_CONFIG=foundry.osaka.toml forge test --offline --match-contract 'GlauxV050IntegrationTest|GlauxTest|GasReportTest'

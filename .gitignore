@@ -1,0 +1,8 @@
+out/
+out-osaka/
+cache/
+broadcast/
+.DS_Store
+# Frozen core artifacts for the integration tests: v0.5 at the root and v0.6 under v060/.
+glaux-core-out/
+__pycache__/
