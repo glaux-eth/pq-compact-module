@@ -126,6 +126,10 @@ Populate `glaux-core-out/{P256Verifier,GlauxSlhVerifier,GlauxAccount,GlauxChecks
 - [`glaux-eth/slh-dsa-verifier`](https://github.com/glaux-eth/slh-dsa-verifier) — Minimal `2,058 B` pure-Solidity NIST FIPS 205 `SLH-DSA-SHA2-128s` verifier
 - [`glaux-eth/fips205-evm-bench`](https://github.com/glaux-eth/fips205-evm-bench) — Differential corpus and gas/calldata benchmark harness (`GlauxSlhVerifier`, Arc, `EIP-8538`)
 
-## License & third-party notices
+## Attribution & license
+
+Author: Samuele Martinalli ([@bernalli](https://github.com/bernalli))
+
+Claude, Codex, and Gemini assisted with implementation and review.
 
 MIT — see [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
