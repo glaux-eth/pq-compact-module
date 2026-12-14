@@ -130,6 +130,6 @@ Populate `glaux-core-out/{P256Verifier,GlauxSlhVerifier,GlauxAccount,GlauxChecks
 
 Author: Samuele Martinalli ([@bernalli](https://github.com/bernalli))
 
-Claude, Codex, and Gemini assisted with implementation and review.
+AI tools assisted with implementation and review.
 
 MIT — see [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
